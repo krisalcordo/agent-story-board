@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <title>Agent Story Board</title>
-<meta name="claude:search" content="A pixel-art kitchen that replays a coding agent session: the head chef and helper chefs walk between stations such as the pantry, chopping board, stove and oven as they read, edit, test and run commands. Order tickets line the top, and a video-style timeline lets you play, scrub, rewind and speed up the session. You can also open your own recorded event log to watch it.">
+<meta name="claude:search" content="A pixel-art replay of a coding agent session, told in swappable art themes such as a kitchen or a space station: a lead character and helpers walk between stations as they read, edit, test and run commands. Task tickets line the top, and a video-style timeline lets you play, scrub, rewind and speed up. You can open a story file, export the current session as a story, and switch themes.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg: #1d1a24; --panel: #2a2633; --ink: #f4ecdf; --dim: #a39b8f; --accent: #ffd166; --red: #ef476f; --green: #06d6a0; }
+  :root { --bg: #1d1a24; --panel: #2a2633; --ink: #f4ecdf; --dim: #a39b8f; --accent: #ffd166; --red: #ef476f; --green: #06d6a0; --ticketBg: #fffaf0; --ticketInk: #2b2b2b; --ticketEdge: #c92a2a; --font: ui-monospace, monospace; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 var(--font); }
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #15131b; border-bottom: 2px solid #000; }
-  header h1 { font-size: 15px; margin: 0; letter-spacing: 1px; color: var(--accent); }
-  header select { background: var(--panel); color: var(--ink); border: 1px solid #000; padding: 4px 6px; font: inherit; max-width: 520px; }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: 1px; color: var(--accent); white-space: nowrap; }
+  header { flex-wrap: wrap; }
+  #project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  header select { background: var(--panel); color: var(--ink); border: 1px solid #000; padding: 4px 6px; font: inherit; max-width: 420px; }
   .pill { padding: 2px 8px; border-radius: 3px; font-weight: bold; font-size: 11px; }
   .pill.live { background: var(--red); color: #fff; }
   .pill.replay { background: #4361ee; color: #fff; }
   main { display: grid; grid-template-columns: 1fr 280px; gap: 12px; padding: 12px 16px; }
   #rail { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; min-height: 64px; }
-  .ticket { flex: 0 0 180px; background: #fffaf0; color: #2b2b2b; border-top: 5px solid #c92a2a; padding: 6px 8px; box-shadow: 3px 3px 0 #000; position: relative; }
+  .ticket { flex: 0 0 180px; background: var(--ticketBg); color: var(--ticketInk); border-top: 5px solid var(--ticketEdge); padding: 6px 8px; box-shadow: 3px 3px 0 #000; position: relative; }
   .ticket.done { opacity: 0.55; border-top-color: var(--green); }
   .ticket .lbl { font-weight: bold; font-size: 12px; max-height: 32px; overflow: hidden; }
   .ticket .meta { color: #6c757d; font-size: 11px; margin-top: 4px; display: flex; justify-content: space-between; }
@@ -55,17 +57,36 @@
   #time { min-width: 110px; text-align: right; color: var(--dim); }
   .legend { color: var(--dim); font-size: 11px; margin-top: 6px; display: flex; gap: 14px; }
   .legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
-  #empty { padding: 40px; text-align: center; color: var(--dim); }
+  .legend b { font-weight: normal; }
+  .spacer { flex: 1; }
+  .hbtn { background: var(--panel); color: var(--ink); border: 1px solid #000; padding: 4px 10px; font: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .hbtn:hover { border-color: var(--accent); }
+  .hbtn select { background: #15131b; color: var(--ink); border: 1px solid #000; font: inherit; }
+  #banner { display: none; margin: 10px 16px 0; padding: 8px 12px; background: #5c1a1a; color: #fff; border: 2px solid #000; }
+  dialog { background: var(--panel); color: var(--ink); border: 3px solid #000; box-shadow: 6px 6px 0 #000; max-width: 480px; font: inherit; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 8px; color: var(--accent); }
+  dialog label { display: block; margin: 10px 0; }
+  dialog input[type=text], dialog input:not([type]) { width: 100%; background: #15131b; color: var(--ink); border: 1px solid #000; padding: 6px; font: inherit; margin-top: 4px; }
+  dialog .chk { display: flex; gap: 8px; align-items: flex-start; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+  dialog button { background: #15131b; color: var(--ink); border: 1px solid #000; padding: 6px 14px; font: inherit; cursor: pointer; }
+  dialog button.primary { background: var(--accent); color: #000; }
+  .dim { color: var(--dim); }
 </style>
 </head>
 <body>
 <header>
-  <h1>🍳 AGENT STORY BOARD</h1>
-  <select id="sessions"></select>
+  <h1 id="title">Agent Story Board</h1>
+  <select id="sessions" title="Recorded sessions and opened stories"></select>
   <span id="mode" class="pill replay">REPLAY</span>
   <span id="project" style="color:var(--dim)"></span>
-  <label id="loadfile" style="display:none;margin-left:auto;cursor:pointer;background:var(--panel);border:1px solid #000;padding:4px 10px">Open a .jsonl from ~/.agent-kitchen/events<input id="file" type="file" accept=".jsonl,.json,.txt" style="display:none"></label>
+  <span class="spacer"></span>
+  <label class="hbtn" title="Open a .story.jsonl, or an events log from ~/.agent-kitchen/events">Open story<input id="file" type="file" accept=".jsonl,.json,.txt" hidden></label>
+  <button class="hbtn" id="export" title="Save this session as a story any theme can tell">Export story</button>
+  <label class="hbtn">Theme <select id="themes"></select></label>
 </header>
+<div id="banner"></div>
 <main>
   <section>
     <div id="rail"></div>
@@ -76,7 +97,7 @@
     </div>
   </section>
   <aside>
-    <h2>Brigade</h2>
+    <h2 id="crew-h">Crew</h2>
     <div id="agents"></div>
   </aside>
 </main>
@@ -90,13 +111,21 @@
     <button id="live" title="Jump to live">● LIVE</button>
   </div>
   <div class="legend">
-    <span><i style="background:#4cc9f0"></i>new order</span>
-    <span><i style="background:#06d6a0"></i>chef joins</span>
-    <span><i style="background:#ef476f"></i>failed (fire)</span>
-    <span><i style="background:#f77f00"></i>needs you</span>
+    <span><i style="background:#4cc9f0"></i><b id="lg-task">new task</b></span>
+    <span><i style="background:#06d6a0"></i><b id="lg-join">helper joins</b></span>
+    <span><i style="background:#ef476f"></i><b id="lg-fail">failed</b></span>
+    <span><i style="background:#f77f00"></i><b id="lg-wait">needs you</b></span>
     <span>idle gaps over 4s are squeezed · space = play/pause · ←/→ = seek 5s</span>
   </div>
 </footer>
-<script type="module" src="app.js"></script>
+<dialog id="export-dlg">
+  <h3>Export story</h3>
+  <p>A story is what the agents did, with no art in it. Anyone can open it and play it in any theme.</p>
+  <label>Title <input id="story-title" placeholder="e.g. Building the login page"></label>
+  <label class="chk"><input type="checkbox" id="redact" checked> Redact: replace prompts, commands and file names with generic labels (safe to share)</label>
+  <p id="export-msg" class="dim"></p>
+  <div class="row"><button id="export-cancel">Close</button><button id="export-go" class="primary">Export</button></div>
+</dialog>
+<script type="module" src="core/app.js"></script>
 </body>
 </html>

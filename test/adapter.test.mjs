@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toEvent, activityFor } from '../adapters/claude-code/hook.mjs';
 import { TranscriptConverter } from '../adapters/claude-code/transcript.mjs';
-import { initialState, reduce, activityAt } from '../viewer/public/reducer.js';
+import { initialState, reduce, activityAt } from '../viewer/public/core/scene.js';
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), '..', 'adapters', 'claude-code', 'hook.mjs');
 const base = { session_id: 's1', cwd: '/proj', transcript_path: '/t.jsonl' };
@@ -98,21 +98,21 @@ test('transcript converter links tool calls and results', () => {
   assert.equal(s1.length + s2.length, 1, 'one Stop per assistant message');
 });
 
-test('reducer: fire on failed test, sink after, clears on pass, chef leaves', () => {
+test('scene: failing on failed test, fix after, clears on pass, helper leaves', () => {
   const t = (s) => `2026-12-21T10:00:${String(s).padStart(2, '0')}.000Z`;
   const ev = (s, o) => ({ v: 1, ts: t(s), source: 'x', project: '/p', session_id: 's', agent_id: 's', ...o });
   const st = initialState();
   reduce(st, ev(0, { kind: 'task_start', label: 'Login page' }));
   reduce(st, ev(1, { kind: 'agent_spawn', agent_id: 's:a', parent_agent_id: 's', label: 'helper' }));
   reduce(st, ev(2, { kind: 'tool_end', agent_id: 's:a', parent_agent_id: 's', activity: 'test', status: 'error' }));
-  assert.equal(st.agents['s:a'].onFire, true);
+  assert.equal(st.agents['s:a'].failing, true);
   reduce(st, ev(3, { kind: 'tool_start', agent_id: 's:a', parent_agent_id: 's', activity: 'edit' }));
   assert.equal(st.agents['s:a'].activity, 'fix');
   reduce(st, ev(4, { kind: 'tool_end', agent_id: 's:a', parent_agent_id: 's', activity: 'test', status: 'ok' }));
-  assert.equal(st.agents['s:a'].onFire, false);
+  assert.equal(st.agents['s:a'].failing, false);
   reduce(st, ev(5, { kind: 'agent_done', agent_id: 's:a', parent_agent_id: 's' }));
   assert.equal(activityAt(st.agents['s:a'], Date.parse(t(6))), 'leave');
-  assert.equal(st.tickets[0].chefs.has('s:a'), true);
+  assert.equal(st.tasks[0].crew.has('s:a'), true);
   reduce(st, ev(6, { kind: 'agent_done' }));
-  assert.equal(st.tickets[0].done, true);
+  assert.equal(st.tasks[0].done, true);
 });

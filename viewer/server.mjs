@@ -14,6 +14,7 @@ import { join, extname, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { homeDir } from '../adapters/claude-code/hook.mjs';
+import { BUILTIN_THEMES } from './public/themes/index.js';
 import { run as runTranscript } from '../adapters/claude-code/transcript.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,21 @@ const args = process.argv.slice(2);
 const arg = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
 const PORT = Number(arg('--port') || process.env.AGENT_KITCHEN_PORT || 7777);
 const EVENTS = join(homeDir(), 'events');
+const USER_THEMES = join(homeDir(), 'themes');
+
+// Built-in themes plus personal ones in ~/.agent-kitchen/themes/<id>/theme.js.
+function listThemes() {
+  const out = [...BUILTIN_THEMES];
+  if (existsSync(USER_THEMES)) {
+    for (const id of readdirSync(USER_THEMES).sort()) {
+      if (!/^[a-z0-9-]+$/.test(id) || !existsSync(join(USER_THEMES, id, 'theme.js'))) continue;
+      const i = out.findIndex(t => t.id === id);
+      const entry = { id, name: id, url: `/user-themes/${id}/theme.js`, user: true };
+      if (i >= 0) out[i] = entry; else out.push(entry); // a personal theme can override a built-in
+    }
+  }
+  return out;
+}
 
 function latestTranscript() {
   const root = join(homedir(), '.claude', 'projects');
@@ -78,7 +94,7 @@ function listSessions() {
   }).filter(s => s.count).sort((a, b) => (b.last || '').localeCompare(a.last || ''));
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 
 createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -86,6 +102,10 @@ createServer((req, res) => {
     if (url.pathname === '/api/sessions') {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify(listSessions()));
+    }
+    if (url.pathname === '/api/themes') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify(listThemes()));
     }
     if (url.pathname === '/api/events') {
       const p = safeSession(url.searchParams.get('session'));
@@ -112,10 +132,12 @@ createServer((req, res) => {
       req.on('close', () => clearInterval(timer));
       return;
     }
-    const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    const file = join(PUBLIC, rel);
-    if (!file.startsWith(PUBLIC) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
+    // Personal themes are served from /user-themes/<id>/..., so `../../core/pixel.js` still resolves.
+    let root = PUBLIC, rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+    if (rel.startsWith('user-themes/')) { root = USER_THEMES; rel = rel.slice('user-themes/'.length); }
+    const file = join(root, rel);
+    if (!file.startsWith(root + '/') || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(readFileSync(file));
   } catch (e) {
     res.writeHead(500); res.end(String(e));

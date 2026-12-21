@@ -4,10 +4,14 @@
   "private": true,
   "description": "Pixel-art view of your coding agents at work. Local only.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node viewer/server.mjs",
     "watch-latest": "node viewer/server.mjs --latest",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "theme:check": "node tools/theme-check.mjs",
+    "build:replay": "node viewer/build-static.mjs"
   }
 }

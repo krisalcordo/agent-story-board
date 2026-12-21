@@ -130,7 +130,11 @@ Kitchen error states: a failed `test` sets the pan **on fire**. `agent_waiting` 
 
 Adapters do the best mapping they can; unknown tools default to `run`.
 
-## Theme API (sketch)
+## Theme API
+
+Implemented in `viewer/public/core/theme-api.js`; the full guide is THEMES.md. Recordings are exported as theme-free **stories** (`.story.jsonl`: a header line plus events), so one story can be told by any theme.
+
+### Original sketch
 
 A theme is a folder with a manifest plus assets:
 
