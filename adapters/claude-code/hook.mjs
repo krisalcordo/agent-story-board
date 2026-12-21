@@ -5,9 +5,9 @@
 // fails: any error is swallowed and the process exits 0, so the agent is unaffected.
 // Set AGENT_KITCHEN_DEBUG_RAW=1 to also keep the raw payloads (for checking fields).
 
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, openSync, closeSync, readSync, statSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative, isAbsolute } from 'node:path';
+import { join, relative, isAbsolute, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_LABEL = 80;
@@ -158,6 +158,83 @@ export function toEvent(p, now = new Date()) {
   }
 }
 
+// ---------- token usage (for the cost "till") ----------
+// Hooks don't carry token counts, but the transcript does: every assistant response has
+// message.usage. One response spans several records with the same message id and the
+// same usage, so count each id once.
+function tokensOf(u = {}) {
+  const cc = u.cache_creation || {};
+  const w1h = cc.ephemeral_1h_input_tokens || 0;
+  const w5m = cc.ephemeral_5m_input_tokens ?? Math.max(0, (u.cache_creation_input_tokens || 0) - w1h);
+  return { input: u.input_tokens || 0, output: u.output_tokens || 0, write5m: w5m, write1h: w1h, read: u.cache_read_input_tokens || 0 };
+}
+
+// One usage event from one transcript record, or null if it carries no billable usage.
+export function usageEvent(rec, sid, cwd, agentId) {
+  const m = rec?.message;
+  if (rec?.type !== 'assistant' || !m?.usage || !m.id || !m.model || m.model.startsWith('<')) return null;
+  const tokens = tokensOf(m.usage);
+  if (!tokens.input && !tokens.output && !tokens.write5m && !tokens.write1h && !tokens.read) return null;
+  const ts = new Date(rec.timestamp);
+  if (Number.isNaN(ts.getTime())) return null;
+  return {
+    v: 1, ts: ts.toISOString(), source: 'claude-code', project: cwd || rec.cwd || '', session_id: sid,
+    agent_id: agentId ? `${sid}:${agentId}` : sid, ...(agentId ? { parent_agent_id: sid } : {}),
+    kind: 'usage', meta: { model: m.model, message_id: m.id, tokens },
+  };
+}
+
+export function subagentTranscript(transcriptPath, agentId) {
+  return join(dirname(transcriptPath), basename(transcriptPath, '.jsonl'), 'subagents', `agent-${agentId}.jsonl`);
+}
+
+// Read the part of a transcript not seen yet and append usage events for it.
+// A per-transcript lock keeps parallel hooks from counting the same bytes twice;
+// a hook that finds it locked just skips, and a later hook catches up.
+export function scanUsage(transcriptPath, sid, cwd, agentId, dir = homeDir()) {
+  if (!transcriptPath || !existsSync(transcriptPath)) return 0;
+  const stateDir = join(dir, 'state');
+  mkdirSync(stateDir, { recursive: true });
+  const key = safeName(`${sid}${agentId ? '-' + agentId : ''}`);
+  const lock = join(stateDir, key + '.lock'), stateFile = join(stateDir, key + '.json');
+  let fd;
+  try { fd = openSync(lock, 'wx'); }
+  catch {
+    try { if (Date.now() - statSync(lock).mtimeMs > 10000) unlinkSync(lock); } catch {}
+    return 0;
+  }
+  let n = 0;
+  try {
+    let st = { offset: 0, seen: [] };
+    try { st = JSON.parse(readFileSync(stateFile, 'utf8')); } catch {}
+    const size = statSync(transcriptPath).size;
+    if (size < st.offset) st = { offset: 0, seen: [] };
+    if (size > st.offset) {
+      const f = openSync(transcriptPath, 'r');
+      const buf = Buffer.alloc(size - st.offset);
+      readSync(f, buf, 0, buf.length, st.offset);
+      closeSync(f);
+      const cut = buf.lastIndexOf(0x0a) + 1;
+      const seen = new Set(st.seen);
+      for (const line of buf.subarray(0, cut).toString('utf8').split('\n')) {
+        if (!line.includes('"usage"')) continue;
+        let rec; try { rec = JSON.parse(line); } catch { continue; }
+        const ev = usageEvent(rec, sid, cwd, agentId);
+        if (!ev || seen.has(ev.meta.message_id)) continue;
+        seen.add(ev.meta.message_id);
+        appendEvent(ev, dir); n++;
+      }
+      st.offset += cut;
+      st.seen = [...seen].slice(-500);
+      writeFileSync(stateFile, JSON.stringify(st));
+    }
+  } finally {
+    closeSync(fd);
+    try { unlinkSync(lock); } catch {}
+  }
+  return n;
+}
+
 export function homeDir() {
   return process.env.AGENT_KITCHEN_HOME || join(homedir(), '.agent-kitchen');
 }
@@ -203,6 +280,16 @@ async function main() {
   }
   const event = toEvent(payload);
   if (event) appendEvent(event);
+  // Pick up token usage written since the last scan (main session or this sub agent).
+  const h = payload.hook_event_name;
+  if (payload.transcript_path && (h === 'PostToolUse' || h === 'PostToolUseFailure' || h === 'Stop' || h === 'SubagentStop' || h === 'SessionEnd')) {
+    const sid = payload.session_id;
+    if (payload.agent_id) {
+      const sub = payload.agent_transcript_path || subagentTranscript(payload.transcript_path, payload.agent_id);
+      try { scanUsage(sub, sid, payload.cwd, payload.agent_id); } catch {}
+    }
+    if (!payload.agent_id || h === 'SubagentStop') { try { scanUsage(payload.transcript_path, sid, payload.cwd, null); } catch {} }
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

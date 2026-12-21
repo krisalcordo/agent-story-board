@@ -25,7 +25,7 @@ for (const f of files) {
 
 // Core modules share one module scope (their top-level names don't collide); imports/exports are stripped.
 const strip = (s) => s.replace(/^import [\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '').replace(/^export (?=(const|let|function|async|class))/gm, '');
-const core = ['core/pixel.js', 'core/scene.js', 'core/theme-api.js', 'core/story.js', 'themes/index.js'];
+const core = ['core/pixel.js', 'core/pricing.js', 'core/scene.js', 'core/theme-api.js', 'core/story.js', 'themes/index.js'];
 // Each theme gets its own function scope, so themes can't clash with each other.
 const themes = BUILTIN_THEMES.map(t => {
   const src = strip(readFileSync(join(pub, t.url.replace(/^\//, '')), 'utf8')).replace(/^export default\s+/m, 'return ');

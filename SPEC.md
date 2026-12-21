@@ -110,6 +110,7 @@ Everything downstream depends only on this. Adapters are the only code that know
 - `agent_waiting`: needs human input or permission
 - `agent_done`
 - `agent_error`
+- `usage`: one model response's token counts (`meta.model`, `meta.tokens` = input, output, write5m, write1h, read). Read from the transcript, since hooks don't carry them. Powers the cost till.
 
 ### `activity` values
 

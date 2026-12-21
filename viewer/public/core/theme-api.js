@@ -33,6 +33,7 @@ export const DEFAULTS = {
     legendJoin: 'helper joins',
     legendFail: 'failed',
     legendWait: 'needs you',
+    till: 'Spend',
     failing: 'failing',
     done: 'finished',
     notes: {
@@ -107,5 +108,7 @@ export function agentView(theme, a, activity) {
     waiting: a.waiting,
     done: a.done,
     erroredAt: a.errorAt,
+    cost: a.cost,
+    tokens: a.tokens,
   };
 }

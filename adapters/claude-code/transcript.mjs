@@ -11,7 +11,7 @@
 import { readFileSync, existsSync, readdirSync, statSync, openSync, readSync, closeSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toEvent, homeDir } from './hook.mjs';
+import { toEvent, homeDir, usageEvent } from './hook.mjs';
 
 function textOf(content) {
   if (typeof content === 'string') return content;
@@ -30,6 +30,7 @@ export class TranscriptConverter {
     this.started = false;
     this.subStarted = new Set();
     this.subMeta = new Map();    // agentId -> meta.json contents
+    this.usageSeen = new Set();  // message ids already counted
   }
 
   setSubagentMeta(agentId, meta) { this.subMeta.set(agentId, meta); }
@@ -86,6 +87,8 @@ export class TranscriptConverter {
           push({ hook_event_name: 'PreToolUse', tool_name: b.name, tool_input: b.input || {}, tool_use_id: b.id });
         }
       }
+      const u = usageEvent(rec, sid, rec.cwd, agentId);
+      if (u && !this.usageSeen.has(u.meta.message_id)) { this.usageSeen.add(u.meta.message_id); out.push(u); }
       const mid = rec.message?.id || rec.requestId;
       if (rec.message?.stop_reason === 'end_turn' && !agentId && mid !== this.lastStopId) {
         this.lastStopId = mid;

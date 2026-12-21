@@ -550,6 +550,7 @@ const theme = {
     personalities: ['by-the-book', 'daredevil', 'nervous rookie', 'stoic', 'chatty', 'dramatic'],
   },
   vocab: {
+    till: 'Fuel burn',
     title: 'Agent Station',
     icon: '🚀',
     leadRole: 'captain',

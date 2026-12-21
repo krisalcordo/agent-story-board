@@ -50,6 +50,12 @@ npm run watch-latest      # follows your most recent session, live
 node viewer/server.mjs --transcript ~/.claude/projects/<dir>/<session>.jsonl
 ```
 
+## The till: what it's costing
+
+Claude Code's transcript records token use for every response. The hook reads the new part of it as the session runs (one `usage` event per response, each counted once) and the viewer shows a running **estimated cost**: the session total, a per-day tally, the split by model, and each character's and ticket's share. It follows the timeline, so rewinding shows the spend at that moment.
+
+Prices are Anthropic API list prices in `viewer/public/core/pricing.js` (dated; edit it when they change). On a subscription plan this is the API-equivalent cost, not your bill. Models not in the table are counted in tokens but not priced.
+
 ## Themes: bring your own art
 
 The engine and the art are separate. A theme is one JavaScript file that says where each activity happens, how characters look, and what things are called. The engine does everything else: playback, movement, speech bubbles, the timeline. Built in: **Agent Kitchen** 🍳, **Agent Station** 🚀 and a **Blank Template** to copy.

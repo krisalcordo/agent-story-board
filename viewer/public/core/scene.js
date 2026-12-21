@@ -5,6 +5,8 @@
 // Every activity a theme must place on screen (see core/theme-api.js).
 export const ACTIVITIES = ['read', 'edit', 'test', 'run', 'web', 'review', 'think', 'fix', 'delegate', 'enter', 'leave'];
 
+import { costOf, totalTokens } from './pricing.js';
+
 const THINK_AFTER_MS = 4000;
 
 // Stable 32-bit hash; themes use agent.seed to pick names, colours, personalities.
@@ -15,7 +17,11 @@ export function hash(s) {
 }
 
 export function initialState() {
-  return { agents: {}, order: [], tasks: [], t: null, sessionEnded: false };
+  return {
+    agents: {}, order: [], tasks: [], t: null, sessionEnded: false,
+    // Running token use and estimated cost (see core/pricing.js). days are local dates.
+    spend: { cost: 0, tokens: 0, unpriced: 0, byModel: {}, days: {} },
+  };
 }
 
 function ensureAgent(s, ev, id, parent) {
@@ -30,6 +36,7 @@ function ensureAgent(s, ev, id, parent) {
       status: 'ok', failing: false, waiting: false, done: false,
       spawnedAt: ev.ts, lastToolAt: ev.ts, doneAt: null, errorAt: null,
       lastFailedTest: false, task: null, toolCount: 0,
+      cost: 0, tokens: 0, model: null,
     };
     s.order.push(id);
   }
@@ -90,6 +97,22 @@ export function reduce(s, ev) {
         a.errorAt = ev.ts;
       }
       a.status = ev.status || 'ok';
+      break;
+    }
+    case 'usage': {
+      const t = ev.meta?.tokens || {};
+      const model = ev.meta?.model || 'unknown';
+      const n = totalTokens(t), c = costOf(model, t);
+      const sp = s.spend;
+      const d = new Date(ev.ts);
+      const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const m = (sp.byModel[model] ??= { cost: 0, tokens: 0, priced: c != null });
+      const dd = (sp.days[day] ??= { cost: 0, tokens: 0 });
+      a.tokens += n; a.model = model; sp.tokens += n; m.tokens += n; dd.tokens += n;
+      if (c == null) sp.unpriced += n;
+      else { a.cost += c; sp.cost += c; m.cost += c; dd.cost += c; }
+      const tk = currentTask(s);
+      if (tk) { tk.cost = (tk.cost || 0) + (c || 0); }
       break;
     }
     case 'agent_waiting':

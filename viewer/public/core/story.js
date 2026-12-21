@@ -22,6 +22,7 @@ export function redactEvent(e, n) {
   const meta = {};
   if (e.meta?.tool) meta.tool = e.meta.tool;
   if (e.meta?.agent_type) meta.agent_type = e.meta.agent_type;
+  if (e.kind === 'usage') { meta.model = e.meta?.model; meta.tokens = e.meta?.tokens; }
   out.meta = meta;
   return out;
 }

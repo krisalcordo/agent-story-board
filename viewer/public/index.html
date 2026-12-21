@@ -17,7 +17,8 @@
   .pill { padding: 2px 8px; border-radius: 3px; font-weight: bold; font-size: 11px; }
   .pill.live { background: var(--red); color: #fff; }
   .pill.replay { background: #4361ee; color: #fff; }
-  main { display: grid; grid-template-columns: 1fr 280px; gap: 12px; padding: 12px 16px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; padding: 12px 16px; }
+  main > * { min-width: 0; }
   #rail { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; min-height: 64px; }
   .ticket { flex: 0 0 180px; background: var(--ticketBg); color: var(--ticketInk); border-top: 5px solid var(--ticketEdge); padding: 6px 8px; box-shadow: 3px 3px 0 #000; position: relative; }
   .ticket.done { opacity: 0.55; border-top-color: var(--green); }
@@ -73,6 +74,12 @@
   dialog button { background: #15131b; color: var(--ink); border: 1px solid #000; padding: 6px 14px; font: inherit; cursor: pointer; }
   dialog button.primary { background: var(--accent); color: #000; }
   .dim { color: var(--dim); }
+  #till { background: #15131b; border: 2px solid #000; padding: 8px 10px; margin-bottom: 12px; }
+  #till .big { font-size: 22px; font-weight: bold; color: var(--accent); }
+  #till .row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--dim); }
+  #till .row b { color: var(--ink); font-weight: normal; }
+  #till details summary { cursor: pointer; font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .agent .cost { float: right; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -97,6 +104,7 @@
     </div>
   </section>
   <aside>
+    <div id="till"></div>
     <h2 id="crew-h">Crew</h2>
     <div id="agents"></div>
   </aside>

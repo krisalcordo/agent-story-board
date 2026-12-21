@@ -172,6 +172,7 @@ const theme = {
     personalities: ['eager', 'grumpy', 'anxious perfectionist', 'chill', 'chatty', 'dramatic'],
   },
   vocab: {
+    till: 'Till',
     title: 'Agent Kitchen',
     icon: '🍳',
     leadRole: 'head chef',

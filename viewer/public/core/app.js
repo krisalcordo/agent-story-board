@@ -4,6 +4,7 @@ import { initialState, reduce, activityAt } from './scene.js';
 import { validateTheme, withDefaults, agentView } from './theme-api.js';
 import { BUILTIN_THEMES } from '../themes/index.js';
 import { parseStory, toStory } from './story.js';
+import { formatUsd, formatTokens, PRICES_AS_OF } from './pricing.js';
 
 const MAX_GAP = 4000;            // squeeze idle gaps longer than this (ms of event time)
 const SPEEDS = [1, 2, 4, 8, 16];
@@ -230,7 +231,7 @@ function tick(t) {
   jumped = false;
 
   const views = agents.map(a => agentView(theme, a, acts.get(a.id)));
-  const scene = { t, width: theme.width, height: theme.height, busy, openTasks: state.tasks.filter(k => !k.done).length, failing: views.some(v => v.failing), agents: views };
+  const scene = { t, width: theme.width, height: theme.height, busy, openTasks: state.tasks.filter(k => !k.done).length, failing: views.some(v => v.failing), agents: views, spend: { cost: state.spend.cost, tokens: state.spend.tokens } };
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.clearRect(0, 0, theme.width, theme.height);
   safeDraw(() => theme.drawBackground(ctx, scene));
@@ -282,13 +283,28 @@ function drawTasks(now) {
     const end = k.doneAt ? Date.parse(k.doneAt) : now;
     return `<div class="ticket ${k.done ? 'done' : ''}">${k.done ? '<span class="check">✔</span>' : ''}
       <div class="lbl">#${k.id} ${esc(k.label || V.notes.taskStart)}</div>
-      <div class="meta"><span>⏱ ${fmt(end - Date.parse(k.startedAt))}</span><span>${V.crewIcon} ${k.crew.size + 1}</span></div></div>`;
+      <div class="meta"><span>⏱ ${fmt(end - Date.parse(k.startedAt))}</span>${k.cost ? `<span>${formatUsd(k.cost)}</span>` : ''}<span>${V.crewIcon} ${k.crew.size + 1}</span></div></div>`;
   }).join('') || `<div style="color:var(--dim)">${esc(V.noTasks)}</div>`;
   $('rail').scrollLeft = 1e6;
 }
 
+function drawTill() {
+  const V = theme.vocab, sp = state.spend;
+  if (!sp.tokens) { $('till').innerHTML = `<div class="row"><span>${esc(V.till)}</span><b>no usage recorded yet</b></div>`; return; }
+  const days = Object.entries(sp.days).sort();
+  const models = Object.entries(sp.byModel).sort((a, b) => b[1].cost - a[1].cost);
+  $('till').innerHTML = `
+    <div class="row"><span>${esc(V.till)}</span><span title="Estimated at API list prices as of ${PRICES_AS_OF}">estimate</span></div>
+    <div class="big">${formatUsd(sp.cost)}</div>
+    <div class="row"><span>${formatTokens(sp.tokens)} tokens</span>${sp.unpriced ? `<span>${formatTokens(sp.unpriced)} unpriced</span>` : ''}</div>
+    ${days.length > 1 ? days.map(([d, x]) => `<div class="row"><span>${esc(d)}</span><b>${formatUsd(x.cost)}</b></div>`).join('') : ''}
+    <details><summary>by model</summary>${models.map(([m, x]) => `<div class="row"><span>${esc(m)}</span><b>${x.priced ? formatUsd(x.cost) : 'no price'} · ${formatTokens(x.tokens)}</b></div>`).join('')}
+    <div class="row"><span>API list prices as of ${PRICES_AS_OF}; on a subscription this is the API-equivalent, not your bill.</span></div></details>`;
+}
+
 function drawPanel(now) {
   const V = theme.vocab;
+  drawTill();
   $('agents').innerHTML = state.order.map(id => state.agents[id]).map(a => {
     const act = activityAt(a, now);
     const v = agentView(theme, a, act);
@@ -296,7 +312,7 @@ function drawPanel(now) {
     const parent = a.parent && state.agents[a.parent] ? agentView(theme, state.agents[a.parent], '').name : null;
     const color = a.isLead ? 'var(--ticketEdge)' : `hsl(${v.hue} 60% 55%)`;
     return `<div class="agent ${a.done ? 'gone' : ''}">
-      <div class="n"><span class="dot" style="background:${color}"></span>${esc(v.name)} <span class="s">${esc(v.personality)}</span></div>
+      <div class="n"><span class="dot" style="background:${color}"></span>${esc(v.name)} <span class="s">${esc(v.personality)}</span>${a.tokens ? `<span class="cost" title="${formatTokens(a.tokens)} tokens${a.model ? ' on ' + esc(a.model) : ''}">${formatUsd(a.cost)}</span>` : ''}</div>
       <div class="s">${a.done ? esc(V.done) : esc(station)}${a.failing ? ' · ' + esc(V.failing) : ''}${a.waiting ? ' · needs you' : ''} · ${a.toolCount} tools · ${fmt((a.done ? Date.parse(a.doneAt) : now) - Date.parse(a.spawnedAt))}${parent ? ' · under ' + esc(parent) : ''}</div>
       <div class="l">${esc(v.label)}</div></div>`;
   }).join('');
@@ -317,7 +333,7 @@ cv.addEventListener('mousemove', (ev) => {
   const v = agentView(theme, hit, activityAt(hit, now));
   const parent = hit.parent && state.agents[hit.parent] ? agentView(theme, state.agents[hit.parent], '').name : '—';
   tip.innerHTML = `<b>${esc(v.name)}</b> <span style="color:var(--dim)">(${esc(v.personality)})</span><br>
-    ${esc(v.label || 'idle')}<br><span style="color:var(--dim)">${esc(theme.spots[v.activity]?.label || v.activity)} · parent: ${esc(parent)} · on task ${fmt(now - Date.parse(hit.spawnedAt))} · ${hit.toolCount} tools</span>`;
+    ${esc(v.label || 'idle')}<br><span style="color:var(--dim)">${esc(theme.spots[v.activity]?.label || v.activity)} · parent: ${esc(parent)} · on task ${fmt(now - Date.parse(hit.spawnedAt))} · ${hit.toolCount} tools${hit.tokens ? ` · ${formatUsd(hit.cost)} (${formatTokens(hit.tokens)} tokens${hit.model ? ', ' + esc(hit.model) : ''})` : ''}</span>`;
   tip.style.display = 'block';
   const sr = $('stage').getBoundingClientRect();
   tip.style.left = (ev.clientX - sr.left + 12) + 'px';
