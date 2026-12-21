@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Story Board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #1d1a24; --panel: #2a2633; --ink: #f4ecdf; --dim: #a39b8f; --accent: #ffd166; --red: #ef476f; --green: #06d6a0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #15131b; border-bottom: 2px solid #000; }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: 1px; color: var(--accent); }
+  header select { background: var(--panel); color: var(--ink); border: 1px solid #000; padding: 4px 6px; font: inherit; max-width: 520px; }
+  .pill { padding: 2px 8px; border-radius: 3px; font-weight: bold; font-size: 11px; }
+  .pill.live { background: var(--red); color: #fff; }
+  .pill.replay { background: #4361ee; color: #fff; }
+  main { display: grid; grid-template-columns: 1fr 280px; gap: 12px; padding: 12px 16px; }
+  #rail { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; min-height: 64px; }
+  .ticket { flex: 0 0 180px; background: #fffaf0; color: #2b2b2b; border-top: 5px solid #c92a2a; padding: 6px 8px; box-shadow: 3px 3px 0 #000; position: relative; }
+  .ticket.done { opacity: 0.55; border-top-color: var(--green); }
+  .ticket .lbl { font-weight: bold; font-size: 12px; max-height: 32px; overflow: hidden; }
+  .ticket .meta { color: #6c757d; font-size: 11px; margin-top: 4px; display: flex; justify-content: space-between; }
+  .ticket .check { position: absolute; right: 6px; top: 2px; color: var(--green); font-weight: bold; }
+  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 3px solid #000; box-shadow: 4px 4px 0 #000; overflow: hidden; }
+  #stage canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; }
+  .tag { position: absolute; transform: translate(-50%, 0); font-size: 10px; font-weight: bold; color: #fff; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; white-space: nowrap; }
+  .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; color: #222; border: 2px solid #000; padding: 2px 6px; font-size: 10px; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 2px 2px 0 rgba(0,0,0,.4); }
+  .bubble.wait { background: var(--red); color: #fff; font-weight: bold; font-size: 14px; }
+  .bubble.err { background: #ffe3e3; }
+  #tip { position: absolute; display: none; background: #15131b; border: 2px solid var(--accent); padding: 6px 8px; font-size: 11px; pointer-events: none; z-index: 3; min-width: 180px; }
+  aside { background: var(--panel); border: 2px solid #000; padding: 10px; overflow-y: auto; max-height: calc(100vh - 220px); }
+  aside h2 { font-size: 12px; margin: 0 0 8px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+  .agent { padding: 6px 0; border-bottom: 1px dashed #444; }
+  .agent .n { font-weight: bold; display: flex; gap: 6px; align-items: center; }
+  .agent .dot { width: 10px; height: 10px; border: 1px solid #000; display: inline-block; }
+  .agent .s { color: var(--dim); font-size: 11px; }
+  .agent.gone { opacity: .45; }
+  .agent .l { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer { padding: 0 16px 16px; }
+  #controls { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 2px solid #000; padding: 8px 10px; }
+  #controls button { background: #15131b; color: var(--ink); border: 1px solid #000; padding: 4px 10px; font: inherit; cursor: pointer; }
+  #controls button:hover { border-color: var(--accent); }
+  #controls button.on { background: var(--red); color: #fff; }
+  #bar { position: relative; flex: 1; height: 26px; cursor: pointer; }
+  #track { position: absolute; left: 0; right: 0; top: 10px; height: 6px; background: #15131b; border: 1px solid #000; }
+  #fill { position: absolute; left: 0; top: 10px; height: 6px; background: var(--accent); }
+  #head { position: absolute; top: 4px; width: 4px; height: 18px; background: #fff; border: 1px solid #000; transform: translateX(-2px); }
+  .mk { position: absolute; top: 0; width: 3px; height: 8px; transform: translateX(-1px); }
+  .mk.task { background: #4cc9f0; height: 26px; top: 0; opacity: .7; }
+  .mk.spawn { background: var(--green); }
+  .mk.fail { background: var(--red); top: 18px; }
+  .mk.wait { background: #f77f00; top: 18px; }
+  #time { min-width: 110px; text-align: right; color: var(--dim); }
+  .legend { color: var(--dim); font-size: 11px; margin-top: 6px; display: flex; gap: 14px; }
+  .legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
+  #empty { padding: 40px; text-align: center; color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍳 AGENT STORY BOARD</h1>
+  <select id="sessions"></select>
+  <span id="mode" class="pill replay">REPLAY</span>
+  <span id="project" style="color:var(--dim)"></span>
+</header>
+<main>
+  <section>
+    <div id="rail"></div>
+    <div id="stage">
+      <canvas id="cv" width="960" height="540"></canvas>
+      <div id="overlay"></div>
+      <div id="tip"></div>
+    </div>
+  </section>
+  <aside>
+    <h2>Brigade</h2>
+    <div id="agents"></div>
+  </aside>
+</main>
+<footer>
+  <div id="controls">
+    <button id="restart" title="Back to start">⏮</button>
+    <button id="play" title="Play / pause (space)">▶</button>
+    <button id="speed" title="Playback speed">1×</button>
+    <div id="bar"><div id="track"></div><div id="fill"></div><div id="markers"></div><div id="head"></div></div>
+    <span id="time">0:00 / 0:00</span>
+    <button id="live" title="Jump to live">● LIVE</button>
+  </div>
+  <div class="legend">
+    <span><i style="background:#4cc9f0"></i>new order</span>
+    <span><i style="background:#06d6a0"></i>chef joins</span>
+    <span><i style="background:#ef476f"></i>failed (fire)</span>
+    <span><i style="background:#f77f00"></i>needs you</span>
+    <span>idle gaps over 4s are squeezed · space = play/pause · ←/→ = seek 5s</span>
+  </div>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
