@@ -67,6 +67,7 @@ async function useTheme(id) {
   cv.width = theme.width * SCALE; cv.height = theme.height * SCALE;
   ctx.imageSmoothingEnabled = false;
   $('stage').style.aspectRatio = `${theme.width} / ${theme.height}`;
+  $('stage').style.setProperty('--ar', String(theme.width / theme.height));
   const root = document.documentElement.style;
   for (const [k, v] of Object.entries(theme.ui)) root.setProperty('--' + k, v);
   const V = theme.vocab;
@@ -288,24 +289,41 @@ function drawTasks(now) {
   $('rail').scrollLeft = 1e6;
 }
 
+// Keep the whole player in view: the stage may only be as tall as the window minus
+// everything else (header, ticket rail, controls, legend), measured rather than guessed.
+function fitStage() {
+  const h = (sel) => document.querySelector(sel)?.getBoundingClientRect().height || 0;
+  const chrome = h('header') + h('#banner') + h('#rail') + h('footer') + 24 /* main padding */ + 16 /* breathing room */;
+  document.documentElement.style.setProperty('--chrome', Math.ceil(chrome) + 'px');
+}
+const fitObserver = new ResizeObserver(fitStage);
+for (const sel of ['header', '#rail', 'footer', '#banner']) { const el = document.querySelector(sel); if (el) fitObserver.observe(el); }
+addEventListener('resize', fitStage);
+
+// The side panels redraw a few times a second; only touch the DOM when the content changed,
+// so open dropdowns, hover and text selection survive.
+function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
+let tillOpen = false;
+$('till').addEventListener('toggle', (e) => { tillOpen = e.target.open; }, true);
+
 function drawTill() {
   const V = theme.vocab, sp = state.spend;
-  if (!sp.tokens) { $('till').innerHTML = `<div class="row"><span>${esc(V.till)}</span><b>no usage recorded yet</b></div>`; return; }
+  if (!sp.tokens) { setHtml($('till'), `<div class="row"><span>${esc(V.till)}</span><b>no usage recorded yet</b></div>`); return; }
   const days = Object.entries(sp.days).sort();
   const models = Object.entries(sp.byModel).sort((a, b) => b[1].cost - a[1].cost);
-  $('till').innerHTML = `
+  setHtml($('till'), `
     <div class="row"><span>${esc(V.till)}</span><span title="Estimated at API list prices as of ${PRICES_AS_OF}">estimate</span></div>
     <div class="big">${formatUsd(sp.cost)}</div>
     <div class="row"><span>${formatTokens(sp.tokens)} tokens</span>${sp.unpriced ? `<span>${formatTokens(sp.unpriced)} unpriced</span>` : ''}</div>
     ${days.length > 1 ? days.map(([d, x]) => `<div class="row"><span>${esc(d)}</span><b>${formatUsd(x.cost)}</b></div>`).join('') : ''}
-    <details><summary>by model</summary>${models.map(([m, x]) => `<div class="row"><span>${esc(m)}</span><b>${x.priced ? formatUsd(x.cost) : 'no price'} · ${formatTokens(x.tokens)}</b></div>`).join('')}
-    <div class="row"><span>API list prices as of ${PRICES_AS_OF}; on a subscription this is the API-equivalent, not your bill.</span></div></details>`;
+    <details${tillOpen ? ' open' : ''}><summary>by model</summary>${models.map(([m, x]) => `<div class="row"><span>${esc(m)}</span><b>${x.priced ? formatUsd(x.cost) : 'no price'} · ${formatTokens(x.tokens)}</b></div>`).join('')}
+    <div class="row"><span>API list prices as of ${PRICES_AS_OF}; on a subscription this is the API-equivalent, not your bill.</span></div></details>`);
 }
 
 function drawPanel(now) {
   const V = theme.vocab;
   drawTill();
-  $('agents').innerHTML = state.order.map(id => state.agents[id]).map(a => {
+  setHtml($('agents'), state.order.map(id => state.agents[id]).map(a => {
     const act = activityAt(a, now);
     const v = agentView(theme, a, act);
     const station = theme.spots[act]?.label || act;
@@ -315,7 +333,7 @@ function drawPanel(now) {
       <div class="n"><span class="dot" style="background:${color}"></span>${esc(v.name)} <span class="s">${esc(v.personality)}</span>${a.tokens ? `<span class="cost" title="${formatTokens(a.tokens)} tokens${a.model ? ' on ' + esc(a.model) : ''}">${formatUsd(a.cost)}</span>` : ''}</div>
       <div class="s">${a.done ? esc(V.done) : esc(station)}${a.failing ? ' · ' + esc(V.failing) : ''}${a.waiting ? ' · needs you' : ''} · ${a.toolCount} tools · ${fmt((a.done ? Date.parse(a.doneAt) : now) - Date.parse(a.spawnedAt))}${parent ? ' · under ' + esc(parent) : ''}</div>
       <div class="l">${esc(v.label)}</div></div>`;
-  }).join('');
+  }).join(''));
 }
 
 cv.addEventListener('mousemove', (ev) => {
