@@ -7,6 +7,27 @@ const SPEEDS = [1, 2, 4, 8, 16];
 const SCALE = 3;
 const $ = (id) => document.getElementById(id);
 
+// Static mode: a self-contained replay page with sessions embedded (see viewer/build-static.mjs).
+const STATIC = window.AK_STATIC || null;
+const api = {
+  sessions: async () => STATIC ? STATIC.sessions : (await fetch('/api/sessions')).json(),
+  events: async (id) => STATIC ? { events: STATIC.events[id] || [], pos: 0 } : (await fetch(`/api/events?session=${encodeURIComponent(id)}`)).json(),
+};
+if (STATIC) {
+  $('live').style.display = 'none';
+  $('loadfile').style.display = '';
+  $('file').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const evs = (await f.text()).split('\n').filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    evs.sort((a, b) => a.ts.localeCompare(b.ts));
+    const id = 'file:' + f.name;
+    STATIC.events[id] = evs;
+    STATIC.sessions.unshift({ id, project: evs[0]?.project || '', first: evs[0]?.ts, last: evs.at(-1)?.ts, count: evs.length, firstPrompt: evs.find(x => x.kind === 'task_start')?.label || f.name, live: false });
+    await load(id, { replay: true });
+  };
+}
+
 const cv = $('cv'), ctx = cv.getContext('2d');
 cv.width = theme.width * SCALE; cv.height = theme.height * SCALE;
 ctx.imageSmoothingEnabled = false;
@@ -245,7 +266,7 @@ cv.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
 
 // ---------- sessions ----------
 async function refreshSessions() {
-  const list = await (await fetch('/api/sessions')).json();
+  const list = await api.sessions();
   const sel = $('sessions');
   const cur = session || sel.value;
   sel.innerHTML = list.map(s => {
@@ -262,7 +283,7 @@ async function load(id, { replay } = {}) {
   session = id;
   es?.close();
   events = []; vt = []; seen = new Set(); rebuild(); clock = 0; sprites.clear(); jumped = true;
-  const { events: evs, pos } = await (await fetch(`/api/events?session=${encodeURIComponent(id)}`)).json();
+  const { events: evs, pos } = await api.events(id);
   addEvents(evs);
   const list = await refreshSessions();
   const me = list.find(s => s.id === id);
@@ -270,9 +291,11 @@ async function load(id, { replay } = {}) {
   $('project').textContent = me?.project || '';
   if (sessionLive && !replay) goLive();
   else { live = false; seek(0); playing = true; setMode(); }
-  es = new EventSource(`/api/stream?session=${encodeURIComponent(id)}&from=${pos}`);
-  es.onmessage = (m) => { addEvents(JSON.parse(m.data)); };
-  const u = new URL(location); u.searchParams.set('session', id); history.replaceState(null, '', u);
+  if (!STATIC) {
+    es = new EventSource(`/api/stream?session=${encodeURIComponent(id)}&from=${pos}`);
+    es.onmessage = (m) => { addEvents(JSON.parse(m.data)); };
+    const u = new URL(location); u.searchParams.set('session', id); history.replaceState(null, '', u);
+  }
 }
 
 $('sessions').onchange = (e) => load(e.target.value);
@@ -285,6 +308,6 @@ $('sessions').onchange = (e) => load(e.target.value);
   else await load(list.find(s => s.id === want)?.id || list[0].id, { replay: params.get('replay') === '1' });
   if (params.get('t')) { live = false; playing = false; seek(Number(params.get('t')) * 1000); setMode(); }
   if (params.get('speed')) { speedIdx = Math.max(0, SPEEDS.indexOf(Number(params.get('speed')))); $('speed').textContent = SPEEDS[speedIdx] + '×'; }
-  setInterval(refreshSessions, 5000);
+  if (!STATIC) setInterval(refreshSessions, 5000);
   requestAnimationFrame(frame);
 })();

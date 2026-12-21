@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Agent Story Board</title>
+<meta name="claude:search" content="A pixel-art kitchen that replays a coding agent session: the head chef and helper chefs walk between stations such as the pantry, chopping board, stove and oven as they read, edit, test and run commands. Order tickets line the top, and a video-style timeline lets you play, scrub, rewind and speed up the session. You can also open your own recorded event log to watch it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg: #1d1a24; --panel: #2a2633; --ink: #f4ecdf; --dim: #a39b8f; --accent: #ffd166; --red: #ef476f; --green: #06d6a0; }
@@ -63,6 +64,7 @@
   <select id="sessions"></select>
   <span id="mode" class="pill replay">REPLAY</span>
   <span id="project" style="color:var(--dim)"></span>
+  <label id="loadfile" style="display:none;margin-left:auto;cursor:pointer;background:var(--panel);border:1px solid #000;padding:4px 10px">Open a .jsonl from ~/.agent-kitchen/events<input id="file" type="file" accept=".jsonl,.json,.txt" style="display:none"></label>
 </header>
 <main>
   <section>
